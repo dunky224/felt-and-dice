@@ -20,6 +20,14 @@ Each 32-byte block yields 8 uint32 values. Floats use 4 bytes each:
 Visual-only randomness (loss stop positions, animation jitter) comes from a sub-stream
 `msg = "${clientSeed}:${nonce}:visual:${cursor}"`, so the whole presented sequence verifies too.
 
+## Crash chain
+
+`seed[i−1] = SHA256(seed[i])` (hex text); `seed[0]` (terminal hash) is published before round 1.
+Round r uses seed[r]; its crash point is the limbo curve on `HMAC-SHA256(seed[r], "${salt}:0:0")`.
+Salt = hash of a Bitcoin block whose height is announced together with the terminal hash, so it is
+unknown when the chain is committed. `scripts/crash-chain.ts create|activate`. The verifier hashes the
+revealed round seed r times and compares with the terminal hash.
+
 ## Verifier
 
 - Implemented: `src/verify` (pure), `GET /api/v1/bets/{id}` (public), page `/verify` and `/verify/{betId}` (web/verify.html),

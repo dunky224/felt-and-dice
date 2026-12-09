@@ -6,6 +6,8 @@ import { PgLedgerPort } from "../ledger/port.js";
 import { createApp } from "./http.js";
 import { PlayService } from "./play.js";
 import { BetService } from "../bets/service.js";
+import { CrashEngine } from "../bets/crash.js";
+import { MinesService } from "../bets/mines.js";
 import { PgDatabase } from "../db/index.js";
 import { MoneyLedger } from "../money/ledger.js";
 
@@ -16,12 +18,13 @@ const accounts = new AccountService(new PgAccountStore(pool), new PgLedgerPort(p
   // Replace with a real mail provider before launch. In development the reset link is printed to the log.
   sendPasswordReset: async (to, token) => console.log(`[dev mailer] password reset for ${to}: /reset?token=${token}`),
 });
+const db = new PgDatabase(pool);
+const bets = new BetService(db);
+const crash = new CrashEngine(db);
+crash.run(100);
 const server = createApp({
   pool, accounts, play: new PlayService(pool),
-  v1: (() => {
-    const db = new PgDatabase(pool);
-    return { bets: new BetService(db), ledger: new MoneyLedger(db) };
-  })(),
+  v1: { bets, ledger: new MoneyLedger(db), crash, mines: new MinesService(db, bets) },
   staticDir: process.env.STATIC_DIR ?? join(import.meta.dirname, "..", "..", "web", "dist"),
   secureCookies: process.env.NODE_ENV === "production",
 });

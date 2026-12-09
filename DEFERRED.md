@@ -17,3 +17,5 @@ Nothing here gets built in the first 14 days. Each line says what brings it back
 | Extra languages | > 20% of traffic from one non-English locale for 30 days. |
 | Third-party game providers | Never during the originals-only phase. Revisit after 6 months of operation. |
 | Block scanning / ZMQ deposit detection | Watch list > 5,000 addresses, or a watcher tick takes > 10 s. |
+| Crash per-round liability cap | Sum of potential crash payouts in one round exceeds 10% of the house balance for that currency. |
+| Crash state push (WebSocket/SSE) instead of polling | More than 200 concurrent crash viewers, or poll traffic > 20 req/s. |

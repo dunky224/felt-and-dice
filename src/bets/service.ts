@@ -9,14 +9,13 @@
  *   5. record the bet
  * Any failure (e.g. insufficient funds) rolls everything back, nonce included.
  */
-import { randomBytes } from "node:crypto";
 import type { Database, Db } from "../db/index.js";
 import {
   FairStream, assertClientSeed, createClientSeed, createServerSeed, hashServerSeed,
 } from "../fairness/index.js";
 import { BetValidationError, isInstantGame, parseParams, payoutFor, playInstant, type InstantGame } from "../games/originals/index.js";
 import { diceMultiplierBps, parseDiceParams } from "../games/originals/dice.js";
-import { houseShardFor, post } from "../money/ledger.js";
+import { newBetId, postStake, postWin, recordBet } from "./settle.js";
 import { isCurrency, type Currency } from "../money/units.js";
 import type { PublicBet } from "../verify/index.js";
 
@@ -59,7 +58,7 @@ export class BetError extends Error {
   }
 }
 
-interface SeedRow {
+export interface SeedRow {
   id: string;
   server_seed: string;
   server_seed_hash: string;
@@ -67,7 +66,7 @@ interface SeedRow {
   next_nonce: string;
 }
 
-interface BetRow {
+export interface BetRow {
   id: string;
   game: string;
   currency: string;
@@ -80,16 +79,28 @@ interface BetRow {
   nonce: string;
   server_seed_hash: string;
   server_seed: string;
-  revealed_at: Date | string | null;
+  revealed_at: Date | string | number | null;
+  chain_index: number | null;
   created_at: Date | string;
 }
 
-const BET_SELECT = `
+// Crash bets take their seeds from the round's place in the hash chain; the rest from the player's seed pair.
+export const BET_SELECT = `
   SELECT b.id, b.game, b.currency, b.amount::text AS amount, b.payout::text AS payout, b.multiplier_bps::text AS multiplier_bps,
-         b.params, b.outcome, s.client_seed, b.nonce::text AS nonce, s.server_seed_hash, s.server_seed, s.revealed_at, b.created_at
-  FROM bets b JOIN seed_pairs s ON s.id = b.seed_pair_id`;
+         b.params, b.outcome,
+         coalesce(s.client_seed, ch.salt) AS client_seed,
+         coalesce(b.nonce, 0)::text AS nonce,
+         coalesce(s.server_seed_hash, ch.terminal_hash) AS server_seed_hash,
+         coalesce(s.server_seed, cs.seed) AS server_seed,
+         CASE WHEN b.crash_round_id IS NOT NULL THEN r.crashed_ms::text ELSE s.revealed_at::text END AS revealed_at,
+         r.round_index AS chain_index, b.created_at
+  FROM bets b
+  LEFT JOIN seed_pairs s ON s.id = b.seed_pair_id
+  LEFT JOIN crash_rounds r ON r.id = b.crash_round_id
+  LEFT JOIN crash_chains ch ON ch.id = r.chain_id
+  LEFT JOIN crash_chain_seeds cs ON cs.chain_id = r.chain_id AND cs.idx = r.round_index`;
 
-function toPublic(r: BetRow): PublicBet {
+export function toPublic(r: BetRow): PublicBet {
   return {
     id: r.id,
     game: r.game,
@@ -104,6 +115,7 @@ function toPublic(r: BetRow): PublicBet {
     serverSeedHash: r.server_seed_hash,
     // The secret seed leaves the server only after the pair is rotated.
     serverSeed: r.revealed_at ? r.server_seed : null,
+    chainIndex: r.chain_index === null ? null : Number(r.chain_index),
     createdAt: new Date(r.created_at).toISOString(),
   };
 }
@@ -116,10 +128,16 @@ export function maxMultiplierBps(game: InstantGame, params: Record<string, unkno
   }
 }
 
+/** Largest multiplier (hundredths) whose profit stays within `maxProfit`. */
+export function capHundredths(amount: bigint, maxProfit: bigint): number {
+  const cap = ((amount + maxProfit) * 100n) / amount;
+  return cap > 100_000_000n ? 100_000_000 : Number(cap);
+}
+
 export class BetService {
   constructor(private readonly db: Database, private readonly limits: BetLimits = DEFAULT_LIMITS) {}
 
-  private async lockActive(tx: Db, playerRef: string): Promise<SeedRow> {
+  async lockActive(tx: Db, playerRef: string): Promise<SeedRow> {
     const sel = () => tx.query<SeedRow>(
       `SELECT id::text AS id, server_seed, server_seed_hash, client_seed, next_nonce::text AS next_nonce
        FROM seed_pairs WHERE player_ref = $1 AND revealed_at IS NULL FOR UPDATE`,
@@ -154,6 +172,8 @@ export class BetService {
     }
     return this.db.transaction(async (tx) => {
       const cur = await this.lockActive(tx, playerRef);
+      const live = await tx.query("SELECT 1 FROM mines_games WHERE player_ref = $1 AND status = 'live'", [playerRef]);
+      if (live.rows.length) throw new BetError("bad_request", "Finish your mines game before rotating seeds: rotating reveals the server seed.");
       await tx.query("UPDATE seed_pairs SET revealed_at = now() WHERE id = $1", [cur.id]);
       const serverSeed = createServerSeed();
       const next = { serverSeedHash: hashServerSeed(serverSeed), clientSeed: newClientSeed ?? createClientSeed(), nextNonce: 0 };
@@ -201,29 +221,13 @@ export class BetService {
         await tx.query("UPDATE seed_pairs SET next_nonce = next_nonce + 1 WHERE id = $1", [seed.id]);
         const result = playInstant(game, params, new FairStream({ serverSeed: seed.server_seed, clientSeed: seed.client_seed, nonce }));
         const payout = payoutFor(amount, result.multiplierBps);
-        const id = randomBytes(10).toString("hex");
-        const shard = houseShardFor(playerRef);
-        const stake = await post(tx, {
-          kind: "bet", currency, idempotencyKey: `bet:${id}`, ref: `bet:${id}`,
-          legs: [{ account: { player: playerRef }, amount: -amount }, { account: { system: "house", shard }, amount }],
-          metadata: { game },
+        const id = newBetId();
+        const betTxId = await postStake(tx, playerRef, currency, id, amount, game);
+        const winTxId = await postWin(tx, playerRef, currency, id, payout, game);
+        await recordBet(tx, {
+          id, playerRef, requestId, game, currency, amount, payout, multiplierBps: result.multiplierBps,
+          params: result.params, outcome: result.outcome, source: { seedPairId: seed.id, nonce }, betTxId, winTxId,
         });
-        let winTx: bigint | null = null;
-        if (payout > 0n) {
-          winTx = (await post(tx, {
-            kind: "win", currency, idempotencyKey: `win:${id}`, ref: `bet:${id}`,
-            legs: [{ account: { system: "house", shard }, amount: -payout }, { account: { player: playerRef }, amount: payout }],
-            metadata: { game },
-          })).transactionId;
-        }
-        await tx.query(
-          `INSERT INTO bets (id, player_ref, client_request_id, game, currency, amount, payout, multiplier_bps, params, outcome, seed_pair_id, nonce, bet_tx_id, win_tx_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-          [
-            id, playerRef, requestId, game, currency, amount.toString(), payout.toString(), result.multiplierBps.toString(),
-            JSON.stringify(result.params), JSON.stringify(result.outcome), seed.id, nonce, stake.transactionId.toString(), winTx?.toString() ?? null,
-          ],
-        );
         return (await this.get(id, tx))!;
       });
     } catch (e) {
