@@ -1,6 +1,18 @@
-node_modules
-dist
+# Secrets: never commit. xpubs are public and live in config/; seeds and keystore passwords never enter the repo.
 .env
+.env.*
+!.env.example
+*.keystore
+*.pem
+
+# Local data
+data/
+
+# Dependencies and build output
+node_modules/
+dist
+web/dist
 test-results
 playwright-report
-web/dist
+
+.DS_Store
