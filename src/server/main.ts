@@ -1,0 +1,22 @@
+import { join } from "node:path";
+import pg from "pg";
+import { AccountService } from "../accounts/service.js";
+import { PgAccountStore } from "../accounts/pgStore.js";
+import { PgLedgerPort } from "../ledger/port.js";
+import { createApp } from "./http.js";
+import { PlayService } from "./play.js";
+
+const url = process.env.DATABASE_URL;
+if (!url) throw new Error("DATABASE_URL is required");
+const pool = new pg.Pool({ connectionString: url });
+const accounts = new AccountService(new PgAccountStore(pool), new PgLedgerPort(pool), {
+  // Replace with a real mail provider before launch. In development the reset link is printed to the log.
+  sendPasswordReset: async (to, token) => console.log(`[dev mailer] password reset for ${to}: /reset?token=${token}`),
+});
+const server = createApp({
+  pool, accounts, play: new PlayService(pool),
+  staticDir: process.env.STATIC_DIR ?? join(import.meta.dirname, "..", "..", "web", "dist"),
+  secureCookies: process.env.NODE_ENV === "production",
+});
+const port = Number(process.env.PORT ?? 3000);
+server.listen(port, () => console.log(`Felt & Dice listening on :${port}`));
