@@ -15,7 +15,7 @@ const BTC_TENTH = MINOR_PER_MAJOR.BTC / 10n; // 0.1 BTC
 
 /** Flat withdrawal fees charged to the player, in minor units. */
 export const WITHDRAWAL_FEE: Record<Currency, bigint> = {
-  BTC: 0n, // BTC uses live network fee estimation; set at day 8.
+  BTC: 0n, // BTC on-chain is quoted live (fee rate × 141 vB, see withdrawals.ts); Lightning is free to the player.
   LTC: 100_000n, // 0.001 LTC
   XMR: 500_000_000n, // 0.0005 XMR
 };

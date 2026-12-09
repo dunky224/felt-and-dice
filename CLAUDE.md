@@ -24,13 +24,14 @@ If something you learn contradicts these files, fix the file in the same commit.
 ```
 src/
   money/        units, currencies, double-entry ledger (no game imports)
-  wallet/       HD derivation (BTC/LTC from xpub), Lightning, XMR subaddresses, deposit watcher
+  wallet/       HD derivation, deposits (watcher), withdrawals, payout rails, hot-wallet custody
   fairness/     seeds, commit-reveal, HMAC float stream, verifier (pure, no DB, no money)
   games/        pure game math: input + RandomSource -> outcome + multiplier
   bets/         bet service: seed pairs, nonce, settle instant games on the ledger
   verify/       replay a public bet record (pure; bundled into the browser verifier)
   sim/          RTP simulations on the real HMAC stream
   compliance/   licence gate, geofence, KYC tiers, AML rules, responsible-gambling limits
+  ops/          operational alerts (deduplicated, delivered to a webhook)
   server/       HTTP API: the only place that composes money + fairness + games
 web/            client app (not indexable)
 site/           statically generated marketing + tool pages (indexable)
@@ -103,4 +104,6 @@ npm test              # unit + PGlite-backed DB tests
 npm run typecheck
 npm run rtp           # 1M-round simulations of all five games (~3 min), regenerates docs/RTP.md
 npm run db:migrate    # DATABASE_URL=postgres://...
+npx tsx scripts/withdrawal-worker.ts     # sends withdrawals, reconciles, manages hot float, delivers alerts
+npx tsx scripts/withdrawals-admin.ts     # operator: review queue, approve/reject, resolve unknown sends, KYC tier
 ```

@@ -19,3 +19,6 @@ Nothing here gets built in the first 14 days. Each line says what brings it back
 | Block scanning / ZMQ deposit detection | Watch list > 5,000 addresses, or a watcher tick takes > 10 s. |
 | Crash per-round liability cap | Sum of potential crash payouts in one round exceeds 10% of the house balance for that currency. |
 | Crash state push (WebSocket/SSE) instead of polling | More than 200 concurrent crash viewers, or poll traffic > 20 req/s. |
+| Back-office web UI for withdrawal review, holds and KYC (with 2FA and roles) | More than one operator, or more than 50 manual reviews a day. |
+| Batched BTC payouts (many withdrawals in one transaction) | More than 200 on-chain BTC withdrawals a day, or network fees above 1% of withdrawn volume in a month. |
+| Child-pays-for-parent / RBF bumping of stuck payouts | Any payout unconfirmed for more than 6 hours twice in one month. |

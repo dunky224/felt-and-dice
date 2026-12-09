@@ -49,15 +49,42 @@ Lightning and on-chain BTC share one `BTC` balance. All amounts are `bigint`. No
 
 ## Withdrawals
 
-1. Request → validate address, rail, limits, KYC tier, geofence, bonus wagering → `withdrawal_reserve`
-   (player → pending_withdrawal).
-2. Auto-approve if the rules in RISKS.md pass, else manual queue. Manual review is always required above
-   5M sats equivalent.
-3. Send from the hot wallet. On broadcast/settle: `withdrawal_send` (pending → external), plus the fee.
-4. On failure or rejection: `withdrawal_release` (pending → player).
-- Median request-to-broadcast under 60 s is a hard requirement; measured and alerted.
-- Hot float capped per currency; excess swept to cold; refill alerts below 50% of cap.
-  XMR hot wallet refilled every 2 h into 8 outputs (20-minute unlock).
+Code: `src/wallet/withdrawals.ts` (service), `payout.ts` (node adapters), `custody.ts` (hot float),
+`scripts/withdrawal-worker.ts` (sender), `scripts/withdrawals-admin.ts` (operator tool).
+
+1. Request → validate address/invoice offline (`withdrawal-address.ts`) and on the node, rail, minimum,
+   hold → `withdrawal_reserve` (player → pending_withdrawal). Idempotent on (player, requestId).
+   Geofence/VPN checks are added at this step on day 10.
+2. Review rules (RISKS.md) give a list of reasons; empty → `approved` at once, else `pending_review`.
+   Manual review is always required above 5M sats equivalent, or 5M sats of auto-approved volume in 24 h.
+3. Worker claims one `approved` row (row lock, SKIP LOCKED), commits it as `sending`, then calls the node.
+   - success → `withdrawal_send` (pending −amount, external +net, fees +our fee) and `network_fee`
+     (fees −paid, external +paid) → `sent`
+   - node refused, final (bad address, expired invoice) → `withdrawal_release` → `failed`
+   - node refused, temporary (hot wallet short) → back to `approved`, critical alert, rail paused this pass
+   - outcome unknown (timeout, crash) → stays `sending`; never re-sent
+4. Reconcile (every 60 s): `sending` older than 2 min and `needs_reconcile` rows are looked up on the node
+   (Core: wallet comment = withdrawal id; LND: payment hash; XMR: exactly one outgoing tx with the same
+   destinations). Found → settle; failed → release; not found → `needs_reconcile` + critical alert, and an
+   operator resolves it (`resolve-sent` / `resolve-not-sent`).
+5. Player cancel and operator reject release the funds; both only before `sending`.
+
+| Rail | Player fee | Min arriving | Notes |
+|---|---|---|---|
+| BTC on-chain | node's 2-block conservative rate × 141 vB, quoted at request | 50,000 sats | |
+| BTC Lightning | 0 (we pay routing, limit 0.5%, min 10 sats) | 1,000 sats | invoice sets the amount; ≤ 1M sats; ≥ 10 min to expiry |
+| LTC | 0.001 LTC | 0.01 LTC | |
+| XMR | 0.0005 XMR | 0.01 XMR | |
+
+- Median request-to-broadcast of auto-approved withdrawals under 60 s; checked hourly, alert above it.
+- Custody: deposits land on cold xpub addresses (watch-only). Withdrawals pay from hot wallets (Core
+  wallet, LND, monero-wallet-rpc spend wallet). Float cap = max(floor, 2 × p95 hourly volume, 7 days);
+  floor 0.05 BTC / 5 LTC / 2 XMR. Above cap: sweep to 75% of cap, to a fresh address on the cold xpub's
+  internal chain (m/1/i); XMR to the configured cold address. Below 50%: refill to 75% from the warm
+  wallet if configured, else alert for a manual refill from cold. XMR also refills every 2 h when below
+  75%, split into 8 outputs. One custody move per currency per 30 min; an unknown-outcome move blocks the
+  currency until resolved. Only network fees of custody moves touch the ledger.
+- Alerts: `ops_alerts`, one open per key; the worker posts new ones to `ALERT_WEBHOOK_URL`.
 
 ## Price feed
 

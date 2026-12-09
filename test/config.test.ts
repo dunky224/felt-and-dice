@@ -40,4 +40,34 @@ describe("config and licence gate", () => {
     expect(() => loadSecrets(c, { DATABASE_URL: "postgres://x" })).toThrow(/LND_MACAROON_HEX/);
     expect(loadSecrets(c, { DATABASE_URL: "postgres://x", LND_MACAROON_HEX: "ab" }).lndMacaroonHex).toBe("ab");
   });
+
+  it("payouts: off in the committed config; when on, each rail needs its deposit rail, names and secrets", () => {
+    expect(base().payouts?.enabled).toBe(false);
+    const on = () => {
+      const c = base();
+      c.rails.btc = { ...c.rails.btc, enabled: true, xpub: "vpub-placeholder", lightning: { enabled: true, lndRestUrl: "https://lnd" } };
+      c.rails.ltc = { ...c.rails.ltc, enabled: true, xpub: "ttub-placeholder" };
+      c.payouts!.enabled = true;
+      delete c.payouts!.xmr;
+      return c;
+    };
+    expect(() => validateConfig(on())).not.toThrow();
+    const noLn = on();
+    noLn.rails.btc.lightning.enabled = false;
+    expect(() => validateConfig(noLn)).toThrow(/lightning/);
+    const same = on();
+    same.payouts!.btc!.warmWallet = same.payouts!.btc!.hotWallet;
+    expect(() => validateConfig(same)).toThrow(/must differ/);
+    const badName = on();
+    badName.payouts!.ltc!.hotWallet = "../other";
+    expect(() => validateConfig(badName)).toThrow(/wallet name/);
+    const xmr = on();
+    xmr.payouts!.xmr = { spendWalletRpcUrl: "http://x", coldAddress: "" };
+    expect(() => validateConfig(xmr)).toThrow(/xmr/);
+    const env = { DATABASE_URL: "postgres://x", LND_MACAROON_HEX: "ab", BTC_RPC_USER: "u", BTC_RPC_PASS: "p", LTC_RPC_USER: "u", LTC_RPC_PASS: "p" };
+    expect(() => loadSecrets(on(), env)).toThrow(/LND_PAYOUT_MACAROON_HEX/);
+    const s = loadSecrets(on(), { ...env, LND_PAYOUT_MACAROON_HEX: "cd" });
+    expect(s.btcRpc).toEqual({ user: "u", pass: "p" });
+    expect(() => loadSecrets(on(), { ...env, LND_PAYOUT_MACAROON_HEX: "cd", BTC_RPC_PASS: "" })).toThrow(/BTC_RPC/);
+  });
 });
