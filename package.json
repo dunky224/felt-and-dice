@@ -15,10 +15,14 @@
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "@noble/hashes": "^2.5.0",
+    "@scure/base": "^2.4.0",
+    "@scure/bip32": "^2.4.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
+    "@electric-sql/pglite": "^0.6.3",
     "@playwright/test": "^1.65.2",
     "@types/node": "^26.6.11",
     "@types/pg": "^8.23.1",
