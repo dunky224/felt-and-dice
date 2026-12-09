@@ -10,6 +10,7 @@ import { MoneyLedger, move } from "../src/money/ledger.js";
 import { handleV1 } from "../src/server/v1.js";
 import { verifyBet, type PublicBet } from "../src/verify/index.js";
 import { BACKENDS } from "./helpers/db.js";
+import { WithdrawalService } from "../src/wallet/withdrawals.js";
 
 for (const backend of BACKENDS) {
   describe(`bets on ${backend.name}`, () => {
@@ -154,7 +155,7 @@ for (const backend of BACKENDS) {
         const send = (r: typeof res, status: number, body: unknown) => { r.writeHead(status, { "content-type": "application/json" }); r.end(JSON.stringify(body)); };
         const readJson = async (r: typeof req) => { let s = ""; for await (const c of r) s += c; return s ? JSON.parse(s) : {}; };
         try {
-          const handled = await handleV1({ bets, ledger, crash: new CrashEngine(db), mines: new MinesService(db, bets), authenticate: async (r) => { const who = r.headers["x-player"]; if (typeof who !== "string") throw new Error("auth"); return who; } }, req, res, path, send, readJson);
+          const handled = await handleV1({ bets, ledger, crash: new CrashEngine(db), mines: new MinesService(db, bets), withdrawals: new WithdrawalService(db, { network: "testnet", rails: {}, kycTier: async () => 1 }), authenticate: async (r) => { const who = r.headers["x-player"]; if (typeof who !== "string") throw new Error("auth"); return who; } }, req, res, path, send, readJson);
           if (!handled) send(res, 404, {});
         } catch { send(res, 401, { error: "auth" }); }
       });
@@ -178,6 +179,12 @@ for (const backend of BACKENDS) {
         expect(after.serverSeed).toBe(rot.revealed.serverSeed);
         expect(verifyBet(after).status).toBe("verified");
         expect((await (await call("/api/v1/bets")).json() as PublicBet[]).map((b) => b.id)).toEqual([placed.bet.id]);
+        // Withdrawals: routes exist, rails not configured here → 503; bad input → 400; list is the player's own.
+        expect((await call("/api/v1/withdrawals", { currency: "BTC", rail: "onchain", destination: "tb1q", amount: "60000", requestId: "w1" })).status).toBe(503);
+        expect((await call("/api/v1/withdrawals", { currency: "BTC", rail: "onchain", destination: "tb1q", amount: 60000, requestId: "w1" })).status).toBe(400);
+        expect((await call("/api/v1/withdrawals/quote?currency=LTC")).status).toBe(503);
+        expect(await (await call("/api/v1/withdrawals")).json()).toEqual([]);
+        expect((await call("/api/v1/withdrawals/0123456789abcdef0123/cancel", {})).status).toBe(404);
       } finally {
         server.close();
       }

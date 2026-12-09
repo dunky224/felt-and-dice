@@ -1,16 +1,47 @@
 {
   "mode": "test",
   "network": "testnet",
-  "licence": { "issuer": "", "number": "", "url": "" },
+  "licence": {
+    "issuer": "",
+    "number": "",
+    "url": ""
+  },
   "rails": {
     "btc": {
       "enabled": false,
       "xpub": "",
       "esploraUrl": "https://mempool.space/testnet4/api",
-      "lightning": { "enabled": false, "lndRestUrl": "" }
+      "lightning": {
+        "enabled": false,
+        "lndRestUrl": ""
+      }
     },
-    "ltc": { "enabled": false, "xpub": "", "esploraUrl": "https://litecoinspace.org/testnet/api" },
-    "xmr": { "enabled": false, "walletRpcUrl": "http://127.0.0.1:38083" }
+    "ltc": {
+      "enabled": false,
+      "xpub": "",
+      "esploraUrl": "https://litecoinspace.org/testnet/api"
+    },
+    "xmr": {
+      "enabled": false,
+      "walletRpcUrl": "http://127.0.0.1:38083"
+    }
   },
-  "depositPollMs": 15000
+  "depositPollMs": 15000,
+  "payouts": {
+    "enabled": false,
+    "btc": {
+      "coreRpcUrl": "http://127.0.0.1:48332",
+      "hotWallet": "vellum-hot",
+      "warmWallet": "vellum-warm",
+      "lightning": true
+    },
+    "ltc": {
+      "coreRpcUrl": "http://127.0.0.1:19332",
+      "hotWallet": "vellum-hot"
+    },
+    "xmr": {
+      "spendWalletRpcUrl": "http://127.0.0.1:38084",
+      "coldAddress": ""
+    }
+  }
 }
