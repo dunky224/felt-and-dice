@@ -84,50 +84,49 @@ export function Crash({ balance, setBalance }: { balance: number; setBalance: (n
   const tMax = Math.max(8, pts[pts.length - 1]!.t * 1.1)
   const mMax = Math.max(2, pts[pts.length - 1]!.m * 1.15)
   const path = pts.map((p, i) => `${i ? 'L' : 'M'}${(P + (p.t / tMax) * (W - 2 * P)).toFixed(1)},${(H - P - ((p.m - 1) / (mMax - 1)) * (H - 2 * P)).toFixed(1)}`).join(' ')
-  const input = { background: 'var(--felt)', color: 'var(--ivory)', border: '1px solid var(--chalk)', borderRadius: 8, padding: '.6rem .8rem', width: '100%', font: 'inherit' } as const
+  const area = `${path} L${(P + (pts[pts.length - 1]!.t / tMax) * (W - 2 * P)).toFixed(1)},${H - P} L${P},${H - P} Z`
 
   return (
     <div>
-      <h1 style={{ fontSize: 'clamp(2rem,5vw,3.2rem)' }}>Crash</h1>
-      <p style={{ color: 'var(--ivory-dim)', margin: '.6rem 0 1.5rem', maxWidth: '56ch' }}>
+      <h1>Crash</h1>
+      <p className="hint" style={{ marginBottom: '1rem' }}>
         The multiplier climbs until it stops at a random point. Cash out before then to collect your stake times the multiplier. A cash-out pays the multiplier at the moment the server receives it.
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(min(100%,300px),1fr))', gap: '1.5rem', alignItems: 'start' }}>
-        <section className="table" style={{ padding: 'clamp(1rem,3vw,2rem)', gridColumn: 'span 2', minWidth: 0 }} aria-label="Round">
-          <div style={{ fontFamily: 'var(--serif)', fontSize: 'clamp(3rem,12vw,6rem)', lineHeight: 1, color: round && !running ? 'var(--ivory-dim)' : 'var(--ivory)' }}>
+      <div className="gamebox">
+        <form className="controls" onSubmit={e => { e.preventDefault(); void start() }}>
+          <label className="field">Bet (chips)
+            <input type="number" inputMode="numeric" min={1} max={balance} step={1} value={bet} disabled={running} onChange={e => setBet(e.target.value)} aria-invalid={!betOk} />
+          </label>
+          {!betOk && !running && <p className="hint">Enter a whole number from 1 to {fmt(balance)}.</p>}
+          <label className="field">Auto cash-out at (optional)
+            <input type="number" inputMode="decimal" min={1.01} step={0.01} placeholder="e.g. 2.00" value={auto} disabled={running} onChange={e => setAuto(e.target.value)} aria-invalid={!autoOk} />
+          </label>
+          {!autoOk && <p className="hint">Target must be 1.01 or higher, or left empty.</p>}
+          <button type="submit" className="btn block" disabled={running || busy || !betOk || !autoOk}>Start round</button>
+          <button type="button" className="btn ghost block" disabled={!running || mult < 1.01} onClick={() => void cashOut()}>Cash out</button>
+          <p className="hint">Return to player 99.0%. Chips are play money and have no cash value.</p>
+        </form>
+
+        <section className="stage" aria-label="Round">
+          <div style={{ fontFamily: 'var(--sans, inherit)', fontWeight: 800, fontVariantNumeric: 'tabular-nums', fontSize: 'clamp(3rem,10vw,5.5rem)', lineHeight: 1, letterSpacing: '-.02em', color: running ? 'var(--brass)' : 'var(--muted)' }}>
             <span aria-hidden="true">{mult.toFixed(2)}×</span>
             <span className="sr">Multiplier {mult.toFixed(2)}</span>
           </div>
-          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Line chart of the multiplier, currently ${mult.toFixed(2)} times`} style={{ width: '100%', height: 'auto', marginTop: '1rem', background: 'rgba(13,34,48,.35)', borderRadius: 12 }}>
-            {[0.25, 0.5, 0.75].map(f => <line key={f} x1={P} x2={W - P} y1={H * f} y2={H * f} stroke="var(--chalk)" strokeOpacity=".18" strokeDasharray="3 5" />)}
-            <line x1={P} x2={W - P} y1={H - P} y2={H - P} stroke="var(--chalk)" strokeOpacity=".4" />
-            <path d={path} fill="none" stroke="var(--brass)" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Line chart of the multiplier, currently ${mult.toFixed(2)} times`} style={{ width: '100%', height: 'auto', background: 'rgba(9,18,26,.45)', borderRadius: 10 }}>
+            {[0.25, 0.5, 0.75].map(f => <line key={f} x1={P} x2={W - P} y1={H * f} y2={H * f} stroke="#fff" strokeOpacity=".06" />)}
+            <line x1={P} x2={W - P} y1={H - P} y2={H - P} stroke="#fff" strokeOpacity=".15" />
+            <path d={area} fill="var(--brass)" fillOpacity=".12" stroke="none" />
+            <path d={path} fill="none" stroke="var(--brass)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
           </svg>
-          <p role="status" aria-live="polite" style={{ marginTop: '1rem', minHeight: '1.5em' }}>{status}</p>
+          <p role="status" aria-live="polite" style={{ minHeight: '1.5em' }}>{status}</p>
         </section>
-
-        <form onSubmit={e => { e.preventDefault(); void start() }} style={{ display: 'grid', gap: '1rem' }}>
-          <label>Bet (chips)
-            <input type="number" inputMode="numeric" min={1} max={balance} step={1} value={bet} disabled={running} onChange={e => setBet(e.target.value)} style={input} aria-invalid={!betOk} />
-          </label>
-          {!betOk && !running && <p style={{ color: 'var(--ivory-dim)', fontSize: '.9rem' }}>Enter a whole number from 1 to {fmt(balance)}.</p>}
-          <label>Auto cash-out at (optional)
-            <input type="number" inputMode="decimal" min={1.01} step={0.01} placeholder="e.g. 2.00" value={auto} disabled={running} onChange={e => setAuto(e.target.value)} style={input} aria-invalid={!autoOk} />
-          </label>
-          {!autoOk && <p style={{ color: 'var(--ivory-dim)', fontSize: '.9rem' }}>Target must be 1.01 or higher, or left empty.</p>}
-          <div style={{ display: 'flex', gap: '.8rem', flexWrap: 'wrap' }}>
-            <button type="submit" className="btn" disabled={running || busy || !betOk || !autoOk}>Start round</button>
-            <button type="button" className="btn ghost" disabled={!running || mult < 1.01} onClick={() => void cashOut()}>Cash out</button>
-          </div>
-          <p style={{ color: 'var(--ivory-dim)', fontSize: '.9rem' }}>Return to player 99.0%. Chips are play money and have no cash value.</p>
-        </form>
       </div>
 
-      <section style={{ marginTop: '2rem' }} aria-labelledby="crash-hist">
-        <h2 id="crash-hist" style={{ fontSize: '1.3rem' }}>Last 10 rounds</h2>
-        {history.length === 0 ? <p style={{ color: 'var(--ivory-dim)', marginTop: '.5rem' }}>No rounds yet.</p> : (
+      <section style={{ marginTop: '1.5rem' }} aria-labelledby="crash-hist">
+        <h2 id="crash-hist" style={{ fontSize: '1rem' }}>Last 10 rounds</h2>
+        {history.length === 0 ? <p className="hint" style={{ marginTop: '.5rem' }}>No rounds yet.</p> : (
           <ol style={{ listStyle: 'none', padding: 0, display: 'flex', gap: '.5rem', flexWrap: 'wrap', marginTop: '.6rem' }}>
-            {history.map((h, i) => <li key={i} style={{ border: '1px solid rgba(243,236,220,.25)', borderRadius: 'var(--r-pill)', padding: '.2rem .8rem', color: 'var(--ivory)' }}>{h.toFixed(2)}×</li>)}
+            {history.map((h, i) => <li key={i} className="pill">{h.toFixed(2)}×</li>)}
           </ol>
         )}
       </section>

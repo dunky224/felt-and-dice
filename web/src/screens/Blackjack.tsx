@@ -18,7 +18,7 @@ function PlayingCard({ card }: { card: Card }) {
 function Hand({ label, cards, totalText }: { label: string; cards: Card[]; totalText: string }) {
   return (
     <section aria-label={label} style={{ minHeight: 150 }}>
-      <h2 style={{ fontSize: '1.2rem', marginBottom: '.6rem' }}>{label} <span style={{ color: 'var(--brass)', fontFamily: 'var(--sans)', fontSize: '1rem' }}>{totalText}</span></h2>
+      <h2 style={{ fontSize: '.95rem', fontWeight: 700, fontFamily: 'var(--sans)', marginBottom: '.5rem' }}>{label} <span style={{ color: 'var(--brass)' }}>{totalText}</span></h2>
       <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', minHeight: 100 }}>
         {cards.map((c, i) => <PlayingCard key={i} card={c} />)}
       </div>
@@ -65,50 +65,53 @@ export function Blackjack({ balance, setBalance }: { balance: number; setBalance
 
   return (
     <div>
-      <h1 style={{ fontSize: 'clamp(2rem,5vw,3.2rem)' }}>Blackjack</h1>
-      <p style={{ color: 'var(--ivory-dim)', margin: '.5rem 0 1.5rem' }}>
+      <h1>Blackjack</h1>
+      <p className="hint" style={{ margin: '.35rem 0 1rem' }}>
         Six decks, dealer stands on all 17s, blackjack pays 3 to 2. About 99.5% returned with basic strategy. Chips are play money with no cash value.
       </p>
-      <div className="table" style={{ display: 'grid', gap: '1.5rem', padding: 'clamp(1rem,4vw,2rem)' }}>
-        <Hand label="Dealer" cards={dealerCards} totalText={dealerTotal} />
-        <p role="status" aria-live="polite" style={{ textAlign: 'center', fontSize: '1.15rem', fontFamily: 'var(--serif)', minHeight: '1.6em' }}>{message}</p>
-        {hands.length === 0 && <Hand label="You" cards={[]} totalText="" />}
-        {hands.map((h, i) => (
-          <Hand key={i} label={hands.length > 1 ? `Hand ${i + 1}${playing && i === view!.active ? ' (playing)' : ''}` : 'You'}
-            cards={h.cards.map(toCard)} totalText={`${h.soft ? 'soft ' : ''}${h.total}${h.outcome ? `, ${h.outcome}` : ''}`} />
-        ))}
-        {!playing && (
-          <fieldset style={{ border: 0, padding: 0 }}>
-            <legend style={{ marginBottom: '.5rem', color: 'var(--ivory-dim)' }}>Bet</legend>
-            <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap', alignItems: 'center' }}>
-              {CHIPS.map(c => (
-                <button key={c} className={`btn${bet === c ? '' : ' ghost'}`} aria-pressed={bet === c} disabled={!canAfford(c)} onClick={() => setBetBoth(c)}>
-                  <span className="chipstack">{fmt(c)}</span>
-                </button>
-              ))}
-              <label style={{ display: 'flex', gap: '.5rem', alignItems: 'center' }}>Other
+      <div className="gamebox">
+        <section className="controls" aria-label="Controls">
+          {!playing && (
+            <fieldset style={{ border: 0, padding: 0, margin: 0, display: 'grid', gap: '.6rem' }}>
+              <legend className="hint" style={{ marginBottom: '.5rem', fontWeight: 600 }}>Bet</legend>
+              <div className="seg">
+                {CHIPS.map(c => (
+                  <button key={c} className={`btn${bet === c ? '' : ' ghost'}`} aria-pressed={bet === c} disabled={!canAfford(c)} onClick={() => setBetBoth(c)}>
+                    {fmt(c)}
+                  </button>
+                ))}
+              </div>
+              <label className="field">Other
                 <input type="number" min={2} step={2} value={betText} aria-label="Custom bet in chips"
-                  onChange={e => { setBetText(e.target.value); setBet(Math.floor(Number(e.target.value))) }}
-                  style={{ width: 110, background: 'var(--felt)', color: 'var(--ivory)', border: '1px solid var(--chalk)', borderRadius: 8, padding: '.5rem', font: 'inherit' }} />
+                  onChange={e => { setBetText(e.target.value); setBet(Math.floor(Number(e.target.value))) }} />
               </label>
-            </div>
-            {odd && (
-              <p role="note" style={{ color: 'var(--ivory-dim)', marginTop: '.6rem', fontSize: '.9rem' }}>
-                Even bets work best. Blackjack pays 3 to 2, and on an odd bet the half chip is rounded down.{' '}
-                <button type="button" className="btn ghost" style={{ padding: '.1rem .7rem' }} onClick={() => setBetBoth(bet + 1)}>Make it {fmt(bet + 1)}</button>
-              </p>
-            )}
-          </fieldset>
-        )}
-        {playing && <p>Bet in play: <span className="chipstack">{fmt(view!.stake)}</span></p>}
-        <div style={{ display: 'flex', gap: '.6rem', flexWrap: 'wrap' }}>
-          {!playing && <button className="btn" onClick={() => run(() => api.bjDeal(bet))} disabled={!betOk || busy}>Deal</button>}
-          {(['hit', 'stand', 'double', 'split'] as BjAction[]).map(a => (
-            <button key={a} className="btn" onClick={() => run(() => api.bjAction(a))}
-              disabled={!playing || busy || !legal.includes(a) || ((a === 'double' || a === 'split') && !canAfford(hands[view!.active]?.stake ?? 0))}>{LABEL[a]}</button>
+              {odd && (
+                <p role="note" className="hint">
+                  Even bets work best. Blackjack pays 3 to 2, and on an odd bet the half chip is rounded down.{' '}
+                  <button type="button" className="btn ghost" style={{ padding: '.1rem .7rem' }} onClick={() => setBetBoth(bet + 1)}>Make it {fmt(bet + 1)}</button>
+                </p>
+              )}
+            </fieldset>
+          )}
+          {playing && <p>Bet in play: <span className="chipstack">{fmt(view!.stake)}</span></p>}
+          {!playing && <button className="btn block" onClick={() => run(() => api.bjDeal(bet))} disabled={!betOk || busy}>Deal</button>}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '.5rem' }}>
+            {(['hit', 'stand', 'double', 'split'] as BjAction[]).map(a => (
+              <button key={a} className="btn" onClick={() => run(() => api.bjAction(a))}
+                disabled={!playing || busy || !legal.includes(a) || ((a === 'double' || a === 'split') && !canAfford(hands[view!.active]?.stake ?? 0))}>{LABEL[a]}</button>
+            ))}
+          </div>
+          {!betOk && !playing && <p className="hint">Choose a whole bet between 1 and {fmt(balance)} chips.</p>}
+        </section>
+        <div className="stage">
+          <Hand label="Dealer" cards={dealerCards} totalText={dealerTotal} />
+          <p role="status" aria-live="polite" style={{ textAlign: 'center', fontWeight: 600, minHeight: '1.6em' }}>{message}</p>
+          {hands.length === 0 && <Hand label="You" cards={[]} totalText="" />}
+          {hands.map((h, i) => (
+            <Hand key={i} label={hands.length > 1 ? `Hand ${i + 1}${playing && i === view!.active ? ' (playing)' : ''}` : 'You'}
+              cards={h.cards.map(toCard)} totalText={`${h.soft ? 'soft ' : ''}${h.total}${h.outcome ? `, ${h.outcome}` : ''}`} />
           ))}
         </div>
-        {!betOk && !playing && <p style={{ color: 'var(--ivory-dim)' }}>Choose a whole bet between 1 and {fmt(balance)} chips.</p>}
       </div>
     </div>
   )
