@@ -8,7 +8,7 @@ Originals only: dice, limbo, crash, plinko, mines. No aggregator, third-party sl
 | Limbo | 1.0% | Target 1.01–1,000,000×. Outcome `X = max(1.00, floor(0.99 / (1 − f) × 100) / 100)`, f from the HMAC float. Win if X ≥ target, pays target. P(X ≥ m) = 0.99/m, so RTP is exactly 99% at every target (before payout rounding down). |
 | Crash | 1.0% | Same curve as limbo: P(X ≥ m) = 0.99/m, so every cash-out target returns 99%. Instant bust (X = 1.00) on 1 − 0.99/1.01 ≈ 1.98% of rounds. The brief's ~3% isn't compatible with a 1% edge (see RISKS.md). Multiplayer rounds share one seed chain (published hash chain). |
 | Plinko | 1.0% | 8–16 rows, low/medium/high risk. Payout tables computed so the binomial-weighted RTP is exactly 99% (rounded down). |
-| Mines | 1.0–3.0% | 5×5 grid, 1–24 mines. Multiplier after k safe picks = (1 − edge) / P(k safe). Edge configurable per mine count within 1–3%. |
+| Mines | 1.0–3.0% | 5×5 grid, 1–24 mines = first m of a Fisher–Yates shuffle of 0–24. Multiplier after k safe picks = ⌊(1 − edge) × C(25,k)/C(25−m,k)⌋. Edge: 1–4 mines 1%, 5–12 2%, 13–24 3%. One live game per player; seed rotation blocked while live. |
 
 Blended house edge target: 1.2% (driven by the mines mix).
 
@@ -24,3 +24,12 @@ Blended house edge target: 1.2% (driven by the mines mix).
 - No near-miss fakery. The outcome comes from the HMAC; visuals never change it.
 - Loss stop positions (plinko path, mines reveal order on bust) come from the visual sub-stream.
 - Server is the authority: clients send intents, the server draws and settles in one DB transaction.
+- Max profit per bet is a stopping rule, never a payout haircut: crash auto-cashes at the cap
+  multiplier, mines refuses a reveal that could pass the cap. RTP is unchanged.
+
+## Crash engine
+
+Phases: betting 6 s → running (multiplier ⌊100·e^(0.00006·t)⌋/100) → crashed → 3 s cooldown.
+Every operation locks the open round and advances the state machine to "now" before acting, so a late
+tick can't let a cash-out through after the crash, and several server instances can run the loop.
+One bet per player per round. Manual cash-outs below 1.01× are refused.

@@ -29,6 +29,14 @@ export class EsploraClient {
     return h;
   }
 
+  async blockHashAtHeight(height: number): Promise<string> {
+    const res = await this.get(`/block-height/${height}`);
+    if (!res.ok) throw new Error(`esplora block-height HTTP ${res.status}`);
+    const hash = (await res.text()).trim();
+    if (!/^[0-9a-f]{64}$/.test(hash)) throw new Error("esplora returned a bad block hash");
+    return hash;
+  }
+
   /** Mempool txs plus the newest confirmed txs touching the address. */
   async addressTxs(address: string): Promise<EsploraTx[]> {
     const res = await this.get(`/address/${encodeURIComponent(address)}/txs`);

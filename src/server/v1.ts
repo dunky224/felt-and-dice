@@ -3,6 +3,8 @@
  * Authentication is injected so this router doesn't depend on the session implementation.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { CrashEngine } from "../bets/crash.js";
+import type { MinesService } from "../bets/mines.js";
 import { BetError, type BetService } from "../bets/service.js";
 import { MoneyLedger } from "../money/ledger.js";
 import { CURRENCIES } from "../money/units.js";
@@ -10,6 +12,8 @@ import { CURRENCIES } from "../money/units.js";
 export interface V1Deps {
   bets: BetService;
   ledger: MoneyLedger;
+  crash: CrashEngine;
+  mines: MinesService;
   /** Resolve the caller's player id or throw (the caller maps the error to 401). */
   authenticate(req: IncomingMessage): Promise<string>;
 }
@@ -31,6 +35,10 @@ export async function handleV1(deps: V1Deps, req: IncomingMessage, res: ServerRe
       else send(res, 200, bet);
       return true;
     }
+    if (m === "GET" && path === "/api/v1/crash") {
+      send(res, 200, await deps.crash.publicState());
+      return true;
+    }
     if (!path.startsWith("/api/v1/")) return false;
 
     const player = await deps.authenticate(req);
@@ -50,15 +58,44 @@ export async function handleV1(deps: V1Deps, req: IncomingMessage, res: ServerRe
       send(res, 200, await deps.bets.rotate(player, b.clientSeed as string | undefined));
       return true;
     }
+    if (m === "GET" && path === "/api/v1/crash/me") {
+      send(res, 200, { bet: await deps.crash.myBet(player) });
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/crash/bet") {
+      const b = await readJson(req);
+      send(res, 200, { bet: await deps.crash.placeBet(player, { currency: String(b.currency), amount: amountOf(b), autoCashout: b.autoCashout, requestId: String(b.requestId ?? "") }) });
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/crash/cashout") {
+      send(res, 200, { bet: await deps.crash.cashOut(player) });
+      return true;
+    }
+    if (m === "GET" && path === "/api/v1/mines") {
+      send(res, 200, { game: await deps.mines.current(player) });
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/mines/start") {
+      const b = await readJson(req);
+      send(res, 200, { game: await deps.mines.start(player, { currency: String(b.currency), amount: amountOf(b), params: b.params, requestId: String(b.requestId ?? "") }) });
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/mines/reveal") {
+      send(res, 200, { game: await deps.mines.reveal(player, (await readJson(req)).tile) });
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/mines/cashout") {
+      send(res, 200, { game: await deps.mines.cashOut(player) });
+      return true;
+    }
     if (m === "GET" && path === "/api/v1/bets") {
       send(res, 200, await deps.bets.history(player));
       return true;
     }
     if (m === "POST" && path === "/api/v1/bets") {
       const b = await readJson(req);
-      if (typeof b.amount !== "string" || !/^\d{1,30}$/.test(b.amount)) throw new BetError("bad_request", "amount must be a string of minor units, e.g. \"1000\"");
       const bet = await deps.bets.place(player, {
-        game: String(b.game), currency: String(b.currency), amount: BigInt(b.amount), params: b.params, requestId: String(b.requestId ?? ""),
+        game: String(b.game), currency: String(b.currency), amount: amountOf(b), params: b.params, requestId: String(b.requestId ?? ""),
       });
       const balance = (await deps.ledger.balance({ player }, bet.currency as (typeof CURRENCIES)[number])).toString();
       send(res, 200, { bet, balance });
@@ -73,4 +110,9 @@ export async function handleV1(deps: V1Deps, req: IncomingMessage, res: ServerRe
     }
     throw e;
   }
+}
+
+function amountOf(b: Record<string, unknown>): bigint {
+  if (typeof b.amount !== "string" || !/^\d{1,30}$/.test(b.amount)) throw new BetError("bad_request", "amount must be a string of minor units, e.g. \"1000\"");
+  return BigInt(b.amount);
 }

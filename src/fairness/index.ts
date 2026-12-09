@@ -128,3 +128,30 @@ export function shuffledIndices(rng: RandomSource, n: number): number[] {
   }
   return out;
 }
+
+/**
+ * Crash hash chain. seed[i-1] = SHA256(seed[i]) (hex text), seed[0] is the published terminal hash.
+ * Round r uses seed[r]; revealing it proves it chains back to the terminal hash in r steps
+ * without revealing any later round.
+ */
+export function chainBack(seed: string, steps: number): string {
+  if (!Number.isSafeInteger(steps) || steps < 0) throw new RangeError("steps must be a non-negative integer");
+  let s = seed;
+  for (let i = 0; i < steps; i++) s = hashServerSeed(s);
+  return s;
+}
+
+export function verifyChainLink(roundSeed: string, roundIndex: number, terminalHash: string): boolean {
+  if (!SERVER_SEED.test(roundSeed) || !Number.isSafeInteger(roundIndex) || roundIndex < 1) return false;
+  return chainBack(roundSeed, roundIndex) === terminalHash.toLowerCase();
+}
+
+/** Build a chain of `length` round seeds: returns seeds[1..length] (index 0 = terminal hash). */
+export function buildChain(length: number, tail: string = createServerSeed()): string[] {
+  if (!Number.isSafeInteger(length) || length < 1) throw new RangeError("length must be a positive integer");
+  assertServerSeed(tail);
+  const seeds = new Array<string>(length + 1);
+  seeds[length] = tail;
+  for (let i = length; i > 0; i--) seeds[i - 1] = hashServerSeed(seeds[i]!);
+  return seeds;
+}

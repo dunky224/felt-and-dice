@@ -1,4 +1,6 @@
-import { FairStream, hashServerSeed } from '../../src/fairness/index.ts'
+import { FairStream, chainBack, hashServerSeed } from '../../src/fairness/index.ts'
+import { crashPointFor } from '../../src/games/originals/crash.ts'
+import { minePositions } from '../../src/games/originals/mines.ts'
 import { playInstant, type InstantGame } from '../../src/games/originals/index.ts'
 import { verifyBet, type PublicBet, type VerifyResult } from '../../src/verify/index.ts'
 import './verify.css'
@@ -22,6 +24,8 @@ const hundredths = (n: unknown) => (Number(n) / 100).toFixed(2)
 function describeOutcome(game: string, o: Record<string, unknown>): string {
   if (game === 'dice') return `Rolled ${hundredths(o.roll).padStart(5, '0')} · ${o.win ? 'win' : 'loss'}`
   if (game === 'limbo') return `Result ${hundredths(o.result)}× · ${o.win ? 'win' : 'loss'}`
+  if (game === 'crash') return `Crashed at ${hundredths(o.crashPoint)}× · ${o.cashedOutAt ? `cashed out at ${hundredths(o.cashedOutAt)}×` : 'no cash-out'}`
+  if (game === 'mines') return `Mines at ${(o.minePositions as number[]).join(', ')} · picks ${(o.picks as number[]).join(', ') || 'none'} · ${o.busted ? 'hit a mine' : 'cashed out'}`
   return JSON.stringify(o)
 }
 
@@ -35,8 +39,9 @@ function renderResult(out: HTMLElement, bet: PublicBet, r: VerifyResult) {
   box.append(kv([
     ['Game', bet.game], ['Recorded', describeOutcome(bet.game, bet.outcome)],
     ['Stake / payout', `${bet.amount} / ${bet.payout} ${bet.currency} minor units`],
-    ['Client seed', bet.clientSeed], ['Nonce', String(bet.nonce)],
-    ['Server seed hash', bet.serverSeedHash], ['Server seed', bet.serverSeed ?? 'not revealed yet'],
+    ...(bet.game === 'crash'
+      ? [['Round', String(bet.chainIndex)], ['Salt', bet.clientSeed], ['Chain terminal hash', bet.serverSeedHash], ['Round seed', bet.serverSeed ?? 'not revealed yet']] as [string, string][]
+      : [['Client seed', bet.clientSeed], ['Nonce', String(bet.nonce)], ['Server seed hash', bet.serverSeedHash], ['Server seed', bet.serverSeed ?? 'not revealed yet']] as [string, string][]),
   ]))
   const ul = el('ul', { class: 'v-checks' })
   for (const c of r.checks) ul.append(el('li', c.ok ? {} : { class: 'bad' }, c.detail))
@@ -61,17 +66,48 @@ $('lookup').addEventListener('submit', async (ev) => {
 })
 
 const gameSel = $('m-game') as HTMLSelectElement
-const syncFields = () => document.querySelectorAll<HTMLElement>('[data-game]').forEach(f => { f.hidden = f.dataset.game !== gameSel.value })
+const syncFields = () => {
+  document.querySelectorAll<HTMLElement>('[data-game]').forEach(f => { f.hidden = f.dataset.game !== gameSel.value })
+  document.querySelectorAll<HTMLElement>('[data-not]').forEach(f => { f.hidden = f.dataset.not === gameSel.value })
+  const crash = gameSel.value === 'crash'
+  $('m-server-label').textContent = crash ? 'Round seed (revealed)' : 'Server seed (revealed)'
+  $('m-client-label').textContent = crash ? 'Salt (block hash)' : 'Client seed'
+}
 gameSel.addEventListener('change', syncFields)
 syncFields()
 
 $('manual-form').addEventListener('submit', (ev) => {
   ev.preventDefault()
   const out = $('manual-out')
-  const game = gameSel.value as InstantGame
   const serverSeed = ($('m-server') as HTMLInputElement).value.trim().toLowerCase()
   const clientSeed = ($('m-client') as HTMLInputElement).value
   const nonce = Number(($('m-nonce') as HTMLInputElement).value)
+  const show = (headline: string, rows: [string, string][], note: string) => {
+    const box = el('div', { class: 'v-result' })
+    box.append(el('p', { class: 'v-status ok' }, headline), kv(rows), el('p', { class: 'v-muted' }, note))
+    out.replaceChildren(box)
+  }
+  try {
+    if (gameSel.value === 'crash') {
+      const index = Number(($('m-crash-index') as HTMLInputElement).value)
+      const terminal = ($('m-crash-terminal') as HTMLInputElement).value.trim().toLowerCase()
+      const reached = chainBack(serverSeed, index)
+      const rows: [string, string][] = [['Hash of seed, ' + index + ' times', reached]]
+      if (terminal) rows.push(['Matches published terminal hash', reached === terminal ? 'yes' : 'NO'])
+      show(`Crash point ${hundredths(crashPointFor(serverSeed, clientSeed))}×`, rows, 'The chained hash must equal the terminal hash published before the chain went live.')
+      return
+    }
+    if (gameSel.value === 'mines') {
+      const m = Number(($('m-mines') as HTMLInputElement).value)
+      const pos = minePositions(m, new FairStream({ serverSeed, clientSeed, nonce }))
+      show(`Mines at tiles ${pos.join(', ')}`, [['SHA-256(server seed)', hashServerSeed(serverSeed)]], 'Tiles are numbered 0–24, left to right, top to bottom.')
+      return
+    }
+  } catch (e) {
+    out.replaceChildren(el('p', { class: 'v-status bad' }, (e as Error).message))
+    return
+  }
+  const game = gameSel.value as InstantGame
   const params = game === 'dice'
     ? { target: Math.round(Number(($('m-dice-target') as HTMLInputElement).value) * 100), direction: ($('m-dice-dir') as HTMLSelectElement).value }
     : { target: Math.round(Number(($('m-limbo-target') as HTMLInputElement).value) * 100) }

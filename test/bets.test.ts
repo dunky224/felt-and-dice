@@ -2,6 +2,8 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { BetError, BetService } from "../src/bets/service.js";
+import { CrashEngine } from "../src/bets/crash.js";
+import { MinesService } from "../src/bets/mines.js";
 import type { Database } from "../src/db/index.js";
 import { hashServerSeed } from "../src/fairness/index.js";
 import { MoneyLedger, move } from "../src/money/ledger.js";
@@ -141,7 +143,7 @@ for (const backend of BACKENDS) {
         const send = (r: typeof res, status: number, body: unknown) => { r.writeHead(status, { "content-type": "application/json" }); r.end(JSON.stringify(body)); };
         const readJson = async (r: typeof req) => { let s = ""; for await (const c of r) s += c; return s ? JSON.parse(s) : {}; };
         try {
-          const handled = await handleV1({ bets, ledger, authenticate: async (r) => { const who = r.headers["x-player"]; if (typeof who !== "string") throw new Error("auth"); return who; } }, req, res, path, send, readJson);
+          const handled = await handleV1({ bets, ledger, crash: new CrashEngine(db), mines: new MinesService(db, bets), authenticate: async (r) => { const who = r.headers["x-player"]; if (typeof who !== "string") throw new Error("auth"); return who; } }, req, res, path, send, readJson);
           if (!handled) send(res, 404, {});
         } catch { send(res, 401, { error: "auth" }); }
       });
