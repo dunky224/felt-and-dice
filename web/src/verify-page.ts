@@ -24,6 +24,7 @@ const hundredths = (n: unknown) => (Number(n) / 100).toFixed(2)
 function describeOutcome(game: string, o: Record<string, unknown>): string {
   if (game === 'dice') return `Rolled ${hundredths(o.roll).padStart(5, '0')} · ${o.win ? 'win' : 'loss'}`
   if (game === 'limbo') return `Result ${hundredths(o.result)}× · ${o.win ? 'win' : 'loss'}`
+  if (game === 'plinko') return `Path ${(o.path as number[]).map(d => (d ? 'R' : 'L')).join('')} · slot ${o.slot}`
   if (game === 'crash') return `Crashed at ${hundredths(o.crashPoint)}× · ${o.cashedOutAt ? `cashed out at ${hundredths(o.cashedOutAt)}×` : 'no cash-out'}`
   if (game === 'mines') return `Mines at ${(o.minePositions as number[]).join(', ')} · picks ${(o.picks as number[]).join(', ') || 'none'} · ${o.busted ? 'hit a mine' : 'cashed out'}`
   return JSON.stringify(o)
@@ -110,7 +111,9 @@ $('manual-form').addEventListener('submit', (ev) => {
   const game = gameSel.value as InstantGame
   const params = game === 'dice'
     ? { target: Math.round(Number(($('m-dice-target') as HTMLInputElement).value) * 100), direction: ($('m-dice-dir') as HTMLSelectElement).value }
-    : { target: Math.round(Number(($('m-limbo-target') as HTMLInputElement).value) * 100) }
+    : game === 'plinko'
+      ? { rows: Number(($('m-plinko-rows') as HTMLInputElement).value), risk: ($('m-plinko-risk') as HTMLSelectElement).value }
+      : { target: Math.round(Number(($('m-limbo-target') as HTMLInputElement).value) * 100) }
   try {
     const r = playInstant(game, params, new FairStream({ serverSeed, clientSeed, nonce }))
     out.replaceChildren(el('div', { class: 'v-result' }), )

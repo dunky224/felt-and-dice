@@ -70,6 +70,17 @@ for (const backend of BACKENDS) {
       expect(next).toMatchObject({ nonce: 0, clientSeed: "my-own-seed", serverSeedHash: rot.next.serverSeedHash });
     });
 
+    it("plays and verifies plinko, and applies max profit to its best slot", async () => {
+      const p = pid();
+      await fund(p, 10_000_000n);
+      const b = await bets.place(p, { game: "plinko", currency: "BTC", amount: 1_000n, params: { rows: 16, risk: "high" }, requestId: rid() });
+      expect((b.outcome.path as number[]).length).toBe(16);
+      // 16-row high pays up to 410.32x: 10,000 sats could win ~4.1M, above the 2M cap.
+      await expect(bets.place(p, { game: "plinko", currency: "BTC", amount: 10_000n, params: { rows: 16, risk: "high" }, requestId: rid() })).rejects.toMatchObject({ code: "limit" });
+      await bets.rotate(p);
+      expect(verifyBet((await bets.get(b.id))!).status).toBe("verified");
+    });
+
     it("the verifier catches a tampered outcome, payout or seed", async () => {
       const p = pid();
       await fund(p, 10_000n);
