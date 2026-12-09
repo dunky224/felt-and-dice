@@ -1,0 +1,28 @@
+{
+  "name": "chip-casino",
+  "version": "0.1.0",
+  "description": "Free-to-play casino game with virtual chips only. Core engine.",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:db": "vitest run test/ledger.pg.test.ts",
+    "rtp": "tsx scripts/rtp-report.ts",
+    "db:migrate": "tsx scripts/migrate.ts"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  }
+}
