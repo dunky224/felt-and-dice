@@ -15,6 +15,7 @@ import {
 } from "../fairness/index.js";
 import { BetValidationError, isInstantGame, parseParams, payoutFor, playInstant, type InstantGame } from "../games/originals/index.js";
 import { diceMultiplierBps, parseDiceParams } from "../games/originals/dice.js";
+import { parsePlinkoParams, plinkoMaxMultiplierBps } from "../games/originals/plinko.js";
 import { newBetId, postStake, postWin, recordBet } from "./settle.js";
 import { isCurrency, type Currency } from "../money/units.js";
 import type { PublicBet } from "../verify/index.js";
@@ -125,6 +126,7 @@ export function maxMultiplierBps(game: InstantGame, params: Record<string, unkno
   switch (game) {
     case "dice": return diceMultiplierBps(parseDiceParams(params));
     case "limbo": return BigInt(params.target as number) * 100n;
+    case "plinko": return plinkoMaxMultiplierBps(parsePlinkoParams(params));
   }
 }
 

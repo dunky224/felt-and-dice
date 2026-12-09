@@ -3,8 +3,9 @@ import type { RandomSource } from "../../fairness/index.js";
 import { BetValidationError } from "./common.js";
 import { parseDiceParams, playDice } from "./dice.js";
 import { parseLimboParams, playLimbo } from "./limbo.js";
+import { parsePlinkoParams, playPlinko } from "./plinko.js";
 
-export const INSTANT_GAMES = ["dice", "limbo"] as const;
+export const INSTANT_GAMES = ["dice", "limbo", "plinko"] as const;
 export type InstantGame = (typeof INSTANT_GAMES)[number];
 
 export interface InstantResult {
@@ -21,6 +22,7 @@ export function parseParams(game: InstantGame, raw: unknown): Record<string, unk
   switch (game) {
     case "dice": return { ...parseDiceParams(raw) };
     case "limbo": return { ...parseLimboParams(raw) };
+    case "plinko": return { ...parsePlinkoParams(raw) };
   }
 }
 
@@ -35,6 +37,11 @@ export function playInstant(game: InstantGame, rawParams: unknown, rng: RandomSo
     case "limbo": {
       const params = parseLimboParams(rawParams);
       const r = playLimbo(params, rng);
+      return { params: { ...params }, outcome: { ...r.outcome }, multiplierBps: r.multiplierBps };
+    }
+    case "plinko": {
+      const params = parsePlinkoParams(rawParams);
+      const r = playPlinko(params, rng);
       return { params: { ...params }, outcome: { ...r.outcome }, multiplierBps: r.multiplierBps };
     }
     default:

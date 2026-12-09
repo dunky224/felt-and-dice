@@ -101,6 +101,6 @@ without it. Terms and footer render the licence number and issuer from config; t
 ```
 npm test              # unit + PGlite-backed DB tests
 npm run typecheck
-npm run rtp           # 1M-round simulations, regenerates docs/RTP.md
+npm run rtp           # 1M-round simulations of all five games (~3 min), regenerates docs/RTP.md
 npm run db:migrate    # DATABASE_URL=postgres://...
 ```

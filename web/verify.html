@@ -29,13 +29,15 @@
         <h2 id="manual">By seeds</h2>
         <form id="manual-form" class="v-grid">
           <label class="v-field"><span>Game</span>
-            <select id="m-game"><option value="dice">Dice</option><option value="limbo">Limbo</option><option value="crash">Crash</option><option value="mines">Mines</option></select></label>
+            <select id="m-game"><option value="dice">Dice</option><option value="limbo">Limbo</option><option value="plinko">Plinko</option><option value="crash">Crash</option><option value="mines">Mines</option></select></label>
           <label class="v-field"><span id="m-server-label">Server seed (revealed)</span><input id="m-server" spellcheck="false" autocomplete="off" pattern="[0-9a-f]{64}" required /></label>
           <label class="v-field"><span id="m-client-label">Client seed</span><input id="m-client" spellcheck="false" autocomplete="off" required /></label>
           <label class="v-field" data-not="crash"><span>Nonce</span><input id="m-nonce" type="number" min="0" step="1" value="0" required /></label>
           <label class="v-field" data-game="dice"><span>Target (00.01–99.99)</span><input id="m-dice-target" type="number" min="0.01" max="99.99" step="0.01" value="50.00" /></label>
           <label class="v-field" data-game="dice"><span>Direction</span><select id="m-dice-dir"><option value="under">Under</option><option value="over">Over</option></select></label>
           <label class="v-field" data-game="limbo" hidden><span>Target multiplier</span><input id="m-limbo-target" type="number" min="1.01" max="1000000" step="0.01" value="2.00" /></label>
+          <label class="v-field" data-game="plinko" hidden><span>Rows</span><input id="m-plinko-rows" type="number" min="8" max="16" step="1" value="16" /></label>
+          <label class="v-field" data-game="plinko" hidden><span>Risk</span><select id="m-plinko-risk"><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label>
           <label class="v-field" data-game="crash" hidden><span>Round number in chain</span><input id="m-crash-index" type="number" min="1" step="1" value="1" /></label>
           <label class="v-field" data-game="crash" hidden><span>Chain terminal hash (optional)</span><input id="m-crash-terminal" spellcheck="false" autocomplete="off" /></label>
           <label class="v-field" data-game="mines" hidden><span>Mines</span><input id="m-mines" type="number" min="1" max="24" step="1" value="3" /></label>
@@ -50,6 +52,7 @@
           <dt>Stream</dt><dd>Each HMAC block gives eight big-endian uint32 values; the cursor moves to the next block when one runs out.</dd>
           <dt>Dice</dt><dd><code>roll = uniformInt(10000)</code> by rejection sampling. Under T wins if roll &lt; T; over T wins if roll ≥ T. Multiplier = ⌊9900 × 10000 / winning outcomes⌋ bps. RTP 99%.</dd>
           <dt>Limbo</dt><dd><code>result = max(1.00, ⌊99 × 2³² / (2³² − u)⌋ / 100)</code> for the first uint32 u. Wins if result ≥ target, pays the target. P(result ≥ m) = 0.99 / m, so RTP is 99% at every target.</dd>
+          <dt>Plinko</dt><dd>One draw per row, <code>uniformInt(2)</code>: 1 is right. The slot is the number of rights, with probability C(n, k) / 2ⁿ. Payout tables follow ⌊s × g^|2k − n|⌋ / 100 with g = 1.18 / 1.42 / 1.78 for low / medium / high, s set so RTP is as close to 99% as possible without going over.</dd>
           <dt>Crash</dt><dd>Rounds use a published hash chain: seed[i−1] = SHA-256(seed[i]), and the terminal hash is published before round 1. Round r's crash point is the limbo curve on HMAC-SHA256(seed[r], salt), where the salt is a Bitcoin block hash fixed after the chain was published. A cash-out at m wins if m ≤ crash point. RTP 99% at every target; ≈1.98% of rounds bust at 1.00×.</dd>
           <dt>Mines</dt><dd>Mines are the first m tiles of a Fisher–Yates shuffle of 0–24. After k safe picks the multiplier is ⌊(1 − edge) × C(25, k) / C(25 − m, k)⌋ with an edge of 1% (1–4 mines), 2% (5–12) or 3% (13–24). Every stopping strategy returns 1 − edge.</dd>
           <dt>Payouts</dt><dd>stake × multiplier, in whole minor units, rounded down.</dd>
