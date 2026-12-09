@@ -1,0 +1,76 @@
+/**
+ * /api/v1: real-money endpoints on the Vellum money layer (seeds, bets, balances, public bet lookup).
+ * Authentication is injected so this router doesn't depend on the session implementation.
+ */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { BetError, type BetService } from "../bets/service.js";
+import { MoneyLedger } from "../money/ledger.js";
+import { CURRENCIES } from "../money/units.js";
+
+export interface V1Deps {
+  bets: BetService;
+  ledger: MoneyLedger;
+  /** Resolve the caller's player id or throw (the caller maps the error to 401). */
+  authenticate(req: IncomingMessage): Promise<string>;
+}
+
+type Send = (res: ServerResponse, status: number, body: unknown) => void;
+type ReadJson = (req: IncomingMessage) => Promise<Record<string, unknown>>;
+
+const BET_STATUS: Record<BetError["code"], number> = { bad_request: 400, limit: 422, insufficient_funds: 402 };
+
+/** Handle a /api/v1 request. Returns false if no route matched. */
+export async function handleV1(deps: V1Deps, req: IncomingMessage, res: ServerResponse, path: string, send: Send, readJson: ReadJson): Promise<boolean> {
+  const m = req.method ?? "GET";
+  try {
+    // Public: anyone can fetch any bet to verify it.
+    const pub = /^\/api\/v1\/bets\/([0-9a-f]{20})$/.exec(path);
+    if (m === "GET" && pub) {
+      const bet = await deps.bets.get(pub[1]!);
+      if (!bet) send(res, 404, { error: "not_found", message: "No bet with that id." });
+      else send(res, 200, bet);
+      return true;
+    }
+    if (!path.startsWith("/api/v1/")) return false;
+
+    const player = await deps.authenticate(req);
+    if (m === "GET" && path === "/api/v1/balances") {
+      const out: Record<string, string> = {};
+      for (const c of CURRENCIES) out[c] = (await deps.ledger.balance({ player }, c)).toString();
+      send(res, 200, out);
+      return true;
+    }
+    if (m === "GET" && path === "/api/v1/fairness") {
+      send(res, 200, await deps.bets.activeSeed(player));
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/fairness/rotate") {
+      const b = await readJson(req);
+      if (b.clientSeed !== undefined && typeof b.clientSeed !== "string") throw new BetError("bad_request", "clientSeed must be a string");
+      send(res, 200, await deps.bets.rotate(player, b.clientSeed as string | undefined));
+      return true;
+    }
+    if (m === "GET" && path === "/api/v1/bets") {
+      send(res, 200, await deps.bets.history(player));
+      return true;
+    }
+    if (m === "POST" && path === "/api/v1/bets") {
+      const b = await readJson(req);
+      if (typeof b.amount !== "string" || !/^\d{1,30}$/.test(b.amount)) throw new BetError("bad_request", "amount must be a string of minor units, e.g. \"1000\"");
+      const bet = await deps.bets.place(player, {
+        game: String(b.game), currency: String(b.currency), amount: BigInt(b.amount), params: b.params, requestId: String(b.requestId ?? ""),
+      });
+      const balance = (await deps.ledger.balance({ player }, bet.currency as (typeof CURRENCIES)[number])).toString();
+      send(res, 200, { bet, balance });
+      return true;
+    }
+    send(res, 404, { error: "not_found", message: "Not found." });
+    return true;
+  } catch (e) {
+    if (e instanceof BetError) {
+      send(res, BET_STATUS[e.code], { error: e.code, message: e.message });
+      return true;
+    }
+    throw e;
+  }
+}
