@@ -4,7 +4,19 @@ A free-to-play casino game. **Virtual chips only**: no cash-out, no purchase to 
 
 The repo holds the server-side engine (Phase 1), accounts (Phase 2 start), a small HTTP API and the web app.
 
-## Run it
+## Play it on Windows (no installs, no Docker)
+
+Open PowerShell (Start menu, type "PowerShell") and paste:
+
+```
+irm https://raw.githubusercontent.com/dunky224/felt-and-dice/feat/accounts-ui-wiring/scripts/windows/play.ps1 | iex
+```
+
+It downloads Node.js and the game into `C:\FeltAndDice`, sets up a private database inside that folder, starts the game and opens your browser. Afterwards use the "Felt and Dice" desktop shortcut. To get the latest version later, run `$env:FD_UPDATE=1` before the line above.
+
+On any computer that already has Node 22 and a clone of this repo: `npm install && npm run build:web && npm run play` (embedded PostgreSQL, data in `./local-data`).
+
+## Run it with your own PostgreSQL
 
 ```
 npm install && npm run build:web

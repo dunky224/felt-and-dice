@@ -11,10 +11,12 @@
     "dev:server": "tsx src/server/main.ts",
     "build:web": "npm --prefix web install && npm --prefix web run build",
     "start": "tsx src/server/main.ts",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "play": "tsx src/server/local.ts"
   },
   "license": "UNLICENSED",
   "dependencies": {
+    "embedded-postgres": "18.7.0-beta.19",
     "pg": "^8.23.1"
   },
   "devDependencies": {
