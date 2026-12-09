@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { api, ApiError } from '../api'
 
-const field = { background: 'var(--felt)', color: 'var(--ivory)', border: '1px solid var(--chalk)', borderRadius: 8, padding: '.6rem .8rem', font: 'inherit' } as const
+const field = { background: 'var(--felt)', color: 'var(--text)', border: '1px solid var(--line)', borderRadius: 8, padding: '.65rem .8rem', font: 'inherit' } as const
 
 export function Account({ onDeleted }: { onDeleted: () => void }) {
   const [pw, setPw] = useState('')
@@ -19,12 +19,12 @@ export function Account({ onDeleted }: { onDeleted: () => void }) {
   }
   return (
     <div style={{ display: 'grid', gap: '2rem', maxWidth: 560 }}>
-      <h1 style={{ fontSize: 'clamp(2rem,5vw,3.2rem)' }}>Your account</h1>
-      <section aria-labelledby="exp"><h2 id="exp" style={{ fontSize: '1.4rem' }}>Download your data</h2>
-        <p style={{ color: 'var(--ivory-dim)', margin: '.5rem 0 1rem' }}>Profile, settings, play time and every chip movement, as a JSON file.</p>
+      <h1>Your account</h1>
+      <section aria-labelledby="exp"><h2 id="exp" style={{ fontSize: '1.15rem' }}>Download your data</h2>
+        <p className="hint" style={{ margin: '.4rem 0 .9rem' }}>Profile, settings, play time and every chip movement, as a JSON file.</p>
         <button className="btn" onClick={download}>Download my data</button></section>
-      <section aria-labelledby="del"><h2 id="del" style={{ fontSize: '1.4rem' }}>Delete your account</h2>
-        <p style={{ color: 'var(--ivory-dim)', margin: '.5rem 0 1rem' }}>This removes your personal data for good. Your chips can’t be recovered.</p>
+      <section aria-labelledby="del"><h2 id="del" style={{ fontSize: '1.15rem' }}>Delete your account</h2>
+        <p className="hint" style={{ margin: '.4rem 0 .9rem' }}>This removes your personal data for good. Your chips can’t be recovered.</p>
         {!confirming ? <button className="btn ghost" onClick={() => setConfirming(true)}>Delete my account…</button> : (
           <div style={{ display: 'grid', gap: '.8rem' }}>
             <label>Enter your password to confirm<input type="password" value={pw} onChange={e => setPw(e.target.value)} autoComplete="current-password" style={{ ...field, width: '100%' }} /></label>
