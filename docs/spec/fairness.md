@@ -13,6 +13,8 @@ Mandatory on every game. No bet resolves without a committed seed pair.
 ## Derivation
 
 `HMAC-SHA256(key = serverSeed, msg = "${clientSeed}:${nonce}:${cursor}")`, cursor = 0, 1, 2…
+The key is the ASCII text of the 64-char hex seed (what players copy), not its decoded bytes.
+Client seeds may not contain `:` (the field separator). Integers come from `uniformInt` (rejection sampling).
 Each 32-byte block yields 8 uint32 values. Floats use 4 bytes each:
 `f = b0/256 + b1/256² + b2/256³ + b3/256⁴` in [0,1). Game-specific draws are documented per game.
 Visual-only randomness (loss stop positions, animation jitter) comes from a sub-stream
@@ -20,6 +22,8 @@ Visual-only randomness (loss stop positions, animation jitter) comes from a sub-
 
 ## Verifier
 
+- Implemented: `src/verify` (pure), `GET /api/v1/bets/{id}` (public), page `/verify` and `/verify/{betId}` (web/verify.html),
+  plus a by-seeds mode that needs no bet record.
 - Public page `/provably-fair` plus `/verify/{betId}`: anyone can fetch a settled bet by ID
   (game, params, client seed, nonce, server-seed hash, revealed seed once rotated) and replay it in the browser.
 - The verifier runs the same `src/fairness` + `src/games` modules, bundled for the browser.

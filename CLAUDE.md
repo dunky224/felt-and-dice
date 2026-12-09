@@ -27,6 +27,9 @@ src/
   wallet/       HD derivation (BTC/LTC from xpub), Lightning, XMR subaddresses, deposit watcher
   fairness/     seeds, commit-reveal, HMAC float stream, verifier (pure, no DB, no money)
   games/        pure game math: input + RandomSource -> outcome + multiplier
+  bets/         bet service: seed pairs, nonce, settle instant games on the ledger
+  verify/       replay a public bet record (pure; bundled into the browser verifier)
+  sim/          RTP simulations on the real HMAC stream
   compliance/   licence gate, geofence, KYC tiers, AML rules, responsible-gambling limits
   server/       HTTP API: the only place that composes money + fairness + games
 web/            client app (not indexable)
@@ -34,7 +37,8 @@ site/           statically generated marketing + tool pages (indexable)
 db/migrations/  ordered SQL, applied by scripts/migrate.ts
 ```
 
-Dependency direction is one way: `server -> {money, wallet, games, fairness, compliance}`.
+Dependency direction is one way: `server -> bets -> {money, games, fairness}`; `verify -> {games, fairness}`.
+New games live in `src/games/originals/` (the old `src/games/*.ts` are Felt & Dice chip games).
 `games` may import `fairness` (RandomSource only). `money` imports nothing from games or fairness.
 `fairness` and `games` must test standalone with no database.
 

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>Verify a bet · Vellum</title>
+    <meta name="description" content="Replay any Vellum bet in your browser from its seeds and nonce. Same code as the server, nothing hidden." />
+    <link rel="icon" href="/favicon.svg" />
+  </head>
+  <body>
+    <main id="verify" class="v-wrap">
+      <header class="v-head">
+        <a class="v-brand" href="/">Vellum</a>
+        <h1>Verify a bet</h1>
+        <p class="v-muted">Every outcome is <code>HMAC-SHA256(serverSeed, clientSeed:nonce:cursor)</code>. The server commits to <code>SHA-256(serverSeed)</code> before you bet and reveals the seed when you rotate. This page re-runs the exact game code in your browser.</p>
+      </header>
+
+      <section class="v-card" aria-labelledby="by-id">
+        <h2 id="by-id">By bet ID</h2>
+        <form id="lookup" class="v-row">
+          <label class="v-field"><span>Bet ID</span><input id="bet-id" name="id" inputmode="text" autocomplete="off" spellcheck="false" pattern="[0-9a-f]{20}" placeholder="20 hex characters" required /></label>
+          <button class="v-btn" type="submit">Verify</button>
+        </form>
+        <div id="lookup-out" aria-live="polite"></div>
+      </section>
+
+      <section class="v-card" aria-labelledby="manual">
+        <h2 id="manual">By seeds</h2>
+        <form id="manual-form" class="v-grid">
+          <label class="v-field"><span>Game</span>
+            <select id="m-game"><option value="dice">Dice</option><option value="limbo">Limbo</option></select></label>
+          <label class="v-field"><span>Server seed (revealed)</span><input id="m-server" spellcheck="false" autocomplete="off" pattern="[0-9a-f]{64}" required /></label>
+          <label class="v-field"><span>Client seed</span><input id="m-client" spellcheck="false" autocomplete="off" required /></label>
+          <label class="v-field"><span>Nonce</span><input id="m-nonce" type="number" min="0" step="1" value="0" required /></label>
+          <label class="v-field" data-game="dice"><span>Target (00.01–99.99)</span><input id="m-dice-target" type="number" min="0.01" max="99.99" step="0.01" value="50.00" /></label>
+          <label class="v-field" data-game="dice"><span>Direction</span><select id="m-dice-dir"><option value="under">Under</option><option value="over">Over</option></select></label>
+          <label class="v-field" data-game="limbo" hidden><span>Target multiplier</span><input id="m-limbo-target" type="number" min="1.01" max="1000000" step="0.01" value="2.00" /></label>
+          <button class="v-btn" type="submit">Replay</button>
+        </form>
+        <div id="manual-out" aria-live="polite"></div>
+      </section>
+
+      <section class="v-card" aria-labelledby="math">
+        <h2 id="math">The math</h2>
+        <dl class="v-math">
+          <dt>Stream</dt><dd>Each HMAC block gives eight big-endian uint32 values; the cursor moves to the next block when one runs out.</dd>
+          <dt>Dice</dt><dd><code>roll = uniformInt(10000)</code> by rejection sampling. Under T wins if roll &lt; T; over T wins if roll ≥ T. Multiplier = ⌊9900 × 10000 / winning outcomes⌋ bps. RTP 99%.</dd>
+          <dt>Limbo</dt><dd><code>result = max(1.00, ⌊99 × 2³² / (2³² − u)⌋ / 100)</code> for the first uint32 u. Wins if result ≥ target, pays the target. P(result ≥ m) = 0.99 / m, so RTP is 99% at every target.</dd>
+          <dt>Payouts</dt><dd>stake × multiplier, in whole minor units, rounded down.</dd>
+        </dl>
+      </section>
+    </main>
+    <script type="module" src="/src/verify-page.ts"></script>
+  </body>
+</html>

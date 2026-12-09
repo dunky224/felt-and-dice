@@ -5,6 +5,9 @@ import { PgAccountStore } from "../accounts/pgStore.js";
 import { PgLedgerPort } from "../ledger/port.js";
 import { createApp } from "./http.js";
 import { PlayService } from "./play.js";
+import { BetService } from "../bets/service.js";
+import { PgDatabase } from "../db/index.js";
+import { MoneyLedger } from "../money/ledger.js";
 
 const url = process.env.DATABASE_URL;
 if (!url) throw new Error("DATABASE_URL is required");
@@ -15,6 +18,10 @@ const accounts = new AccountService(new PgAccountStore(pool), new PgLedgerPort(p
 });
 const server = createApp({
   pool, accounts, play: new PlayService(pool),
+  v1: (() => {
+    const db = new PgDatabase(pool);
+    return { bets: new BetService(db), ledger: new MoneyLedger(db) };
+  })(),
   staticDir: process.env.STATIC_DIR ?? join(import.meta.dirname, "..", "..", "web", "dist"),
   secureCookies: process.env.NODE_ENV === "production",
 });

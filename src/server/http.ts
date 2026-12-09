@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import { AccountService, DAILY_TOP_UP, STARTING_BALANCE } from "../accounts/service.js";
 import { AccountError } from "../accounts/types.js";
 import { PlayError, type PlayService } from "./play.js";
+import { handleV1, type V1Deps } from "./v1.js";
 
 const COOKIE = "fd_session";
 const MIME: Record<string, string> = {
@@ -19,6 +20,8 @@ export interface AppDeps {
   /** Directory with the built web app, served for non-API paths. */
   staticDir?: string;
   secureCookies?: boolean;
+  /** Real-money API on the Vellum money layer. Authentication is filled in from the session cookie. */
+  v1?: Omit<V1Deps, "authenticate">;
 }
 
 class HttpError extends Error {
@@ -95,6 +98,7 @@ export function createApp(deps: AppDeps): Server {
       if (!token) throw new AccountError("invalid_session", "Please log in.");
       return accounts.authenticate(token);
     };
+    if (deps.v1 && path.startsWith("/api/v1/") && (await handleV1({ ...deps.v1, authenticate: authed }, req, res, path, send, readJson))) return;
 
     if (m === "POST" && path === "/api/signup") {
       const b = await readJson(req);
@@ -163,6 +167,8 @@ export function createApp(deps: AppDeps): Server {
   function serveStatic(req: IncomingMessage, res: ServerResponse, path: string) {
     const root = deps.staticDir;
     if (!root || !existsSync(root)) { res.writeHead(404).end("Not found"); return; }
+    // The public verifier is its own page, outside the app shell.
+    if (path === "/verify" || /^\/verify\/[0-9a-f]{20}$/.test(path)) path = "/verify.html";
     let file = join(root, normalize(path).replace(/^(\.\.[/\\])+/, ""));
     if (!file.startsWith(root) || !existsSync(file) || statSync(file).isDirectory()) file = join(root, "index.html");
     res.writeHead(200, { "Content-Type": MIME[extname(file)] ?? "application/octet-stream", "Cache-Control": file.endsWith(".html") ? "no-cache" : "public, max-age=31536000, immutable" });
