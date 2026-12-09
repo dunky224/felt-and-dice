@@ -16,3 +16,4 @@ Nothing here gets built in the first 14 days. Each line says what brings it back
 | Extra currencies (ETH, SOL, stablecoins) | A licensor/banking partner requires it, or a player survey shows >25% demand. |
 | Extra languages | > 20% of traffic from one non-English locale for 30 days. |
 | Third-party game providers | Never during the originals-only phase. Revisit after 6 months of operation. |
+| Block scanning / ZMQ deposit detection | Watch list > 5,000 addresses, or a watcher tick takes > 10 s. |

@@ -41,6 +41,12 @@ Dependency direction is one way: `server -> {money, wallet, games, fairness, com
 The DB layer is a small `Db` interface (`query`, `transaction`). Production uses `pg`; tests use
 PGlite (in-process Postgres) so they run without a server. CI also runs them against Postgres 16.
 
+## Transition from Felt & Dice
+
+`src/ledger`, `src/rounds.ts`, the blackjack code and migrations 001–003 are the old free-to-play chip
+engine. They still back the existing web app until the server is rewired onto `src/money` (days 3–4
+for games, day 9 for the frontend). Don't extend them; delete each piece once its replacement lands.
+
 ## Money-flow invariants (tests enforce every one)
 
 1. **Integer minor units only.** sats (BTC), litoshi (LTC), piconero (XMR). `bigint` in SQL and in
