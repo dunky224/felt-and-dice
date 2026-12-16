@@ -12,6 +12,7 @@ import { PlayService } from "../src/server/play.js";
 import { settleDice } from "../src/games/dice.js";
 import { msToReach, settleCrash } from "../src/games/crash.js";
 import { CryptoRandom } from "../src/rng/index.js";
+import { arcadeInfo } from "../src/games/arcade/index.js";
 
 const url = process.env.TEST_DATABASE_URL;
 const d = url ? describe : describe.skip;
@@ -24,7 +25,7 @@ d("HTTP API against the real engine", () => {
   beforeAll(async () => {
     pool = new pg.Pool({ connectionString: url! });
     await pool.query("DROP TABLE IF EXISTS game_rounds, play_intervals, password_reset_tokens, sessions, accounts, ledger_entries, ledger_transactions, ledger_balances, ledger_accounts CASCADE");
-    for (const f of ["001_ledger.sql", "002_accounts.sql", "003_rounds.sql"]) await pool.query(readFileSync(new URL(`../db/migrations/${f}`, import.meta.url), "utf8"));
+    for (const f of ["001_ledger.sql", "002_accounts.sql", "003_rounds.sql", "009_arcade_game.sql"]) await pool.query(readFileSync(new URL(`../db/migrations/${f}`, import.meta.url), "utf8"));
     const accounts = new AccountService(new PgAccountStore(pool), new PgLedgerPort(pool), { sendPasswordReset: async () => {} });
     server = createApp({ pool, accounts, play: new PlayService(pool, new CryptoRandom(), () => clock) });
     await new Promise<void>((r) => server.listen(0, r));
@@ -67,6 +68,33 @@ d("HTTP API against the real engine", () => {
       balance = balance - bet.stake + expected.payout;
       expect(r.json.balance).toBe(balance);
     }
+  });
+
+  it("arcade: lists 50 games, and every mechanic settles on the ledger exactly as the multiplier says", async () => {
+    const games = (await api("/api/arcade/games")).json as ReturnType<typeof arcadeInfo>;
+    expect(games).toHaveLength(50);
+    let balance = (await api("/api/me")).json.balance;
+    for (const mechanic of ["wheel", "reels", "tiles", "orbit"] as const) {
+      const g = games.find((x) => x.mechanic === mechanic)!;
+      const params = mechanic === "tiles" ? { pick: 0 } : mechanic === "orbit" ? { targetBps: 20_000 } : {};
+      for (let i = 0; i < 5; i++) {
+        const r = await api("/api/arcade/play", { game: g.id, stake: 10 + i, params });
+        expect(r.status, JSON.stringify(r.json)).toBe(200);
+        expect(r.json.payout).toBe(Math.floor(((10 + i) * r.json.multiplierBps) / 10_000));
+        balance = balance - (10 + i) + r.json.payout;
+        expect(r.json.balance).toBe(balance);
+      }
+    }
+    expect((await api("/api/me")).json.balance).toBe(balance);
+  });
+
+  it("arcade: refuses unknown games, bad params and over-balance stakes without moving chips", async () => {
+    const before = (await api("/api/me")).json.balance;
+    expect((await api("/api/arcade/play", { game: "nope", stake: 10 })).status).toBe(400);
+    expect((await api("/api/arcade/play", { game: "gem-rush", stake: 10, params: { pick: 99 } })).status).toBe(400);
+    expect((await api("/api/arcade/play", { game: "prism-spin", stake: 1.5 })).status).toBe(400);
+    expect((await api("/api/arcade/play", { game: "prism-spin", stake: 10_000_000 })).json.error).toBe("insufficient_chips");
+    expect((await api("/api/me")).json.balance).toBe(before);
   });
 
   it("dice: refuses bets over the balance and invalid targets", async () => {

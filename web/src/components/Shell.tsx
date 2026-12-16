@@ -2,9 +2,9 @@ import { useState, type ReactNode } from 'react'
 import { api, type Beat, type Me } from '../api'
 import { fmt, type GameId } from '../types'
 
-export type Screen = 'lobby' | 'account' | GameId
+export type Screen = 'lobby' | 'account' | 'arcade' | GameId
 const NAV: { id: Screen; label: string }[] = [
-  { id: 'lobby', label: 'Lobby' }, { id: 'blackjack', label: 'Blackjack' }, { id: 'crash', label: 'Crash' }, { id: 'dice', label: 'Dice' },
+  { id: 'lobby', label: 'Lobby' }, { id: 'blackjack', label: 'Blackjack' }, { id: 'crash', label: 'Crash' }, { id: 'dice', label: 'Dice' }, { id: 'arcade', label: 'Neon Arcade' },
 ]
 
 export function Shell({ me, beat, screen, onNavigate, onBeat, onReminder, onLogOut, children }: {

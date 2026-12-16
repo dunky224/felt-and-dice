@@ -14,12 +14,15 @@ import {
   applyAction, dealRound, publicView, totalPayout, totalStaked, type BlackjackAction, type BlackjackPublicView, type BlackjackRound,
 } from "../games/blackjack.js";
 import { assertChipAmount } from "../games/chips.js";
+import { ArcadeError, getGame, playArcade } from "../games/arcade/index.js";
 
 export class PlayError extends Error {
   constructor(public readonly code: "bad_request" | "insufficient_chips" | "round_in_progress" | "no_round", message: string) {
     super(message);
   }
 }
+
+export interface ArcadeView { game: string; outcome: Record<string, unknown>; multiplierBps: number; win: boolean; stake: number; payout: number; balance: number }
 
 export interface DiceView { roll: number; rollText: string; win: boolean; multiplierBps: number; stake: number; payout: number; balance: number }
 
@@ -40,7 +43,7 @@ export interface CrashView {
 export interface BlackjackView extends BlackjackPublicView { roundId: string; balance: number; stake: number }
 
 interface CrashState { stake: number; crashPoint: number; startedAtMs: number; cashedOutAt: number | null; payout: number | null }
-type GameName = "blackjack" | "crash" | "dice";
+type GameName = "blackjack" | "crash" | "dice" | "arcade";
 
 export class PlayService {
   constructor(
@@ -94,6 +97,28 @@ export class PlayService {
   diceQuote(target: number, direction: "under" | "over") {
     const w = winningOutcomes({ target, direction });
     return { winOutcomes: w, multiplierBps: diceMultiplierBps({ target, direction }) };
+  }
+
+  // ---- Arcade (wheels, slots, tile boards, target chases) ---------------
+
+  async playArcade(accountId: string, bet: { game: unknown; stake: unknown; params?: unknown }): Promise<ArcadeView> {
+    const def = getGame(bet.game);
+    if (!def) throw new PlayError("bad_request", "Unknown game.");
+    const stake = this.stake(bet.stake);
+    const roundId = randomUUID();
+    let r: ReturnType<typeof playArcade>;
+    try { r = playArcade(def.id, bet.params, this.rng); } catch (e) {
+      if (e instanceof ArcadeError) throw new PlayError("bad_request", e.message);
+      throw e;
+    }
+    const payout = Math.floor((stake * r.multiplierBps) / 10_000);
+    return withTransaction(this.pool, async (c) => {
+      const meta = { arcade: def.id };
+      await transfer(c, { kind: "stake", game: "arcade", roundRef: roundId, from: { player: accountId }, to: { system: "table" }, amount: stake, idempotencyKey: `stake:arcade:${roundId}`, metadata: meta })
+        .catch((e) => { if (e instanceof InsufficientChipsError) throw new PlayError("insufficient_chips", "You don't have enough chips for that bet."); throw e; });
+      if (payout > 0) await transfer(c, { kind: "payout", game: "arcade", roundRef: roundId, from: { system: "table" }, to: { player: accountId }, amount: payout, idempotencyKey: `payout:arcade:${roundId}`, metadata: meta });
+      return { game: def.id, outcome: r.outcome, multiplierBps: r.multiplierBps, win: payout > stake, stake, payout, balance: await this.balance(c, accountId) };
+    });
   }
 
   // ---- Crash ------------------------------------------------------------

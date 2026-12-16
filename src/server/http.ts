@@ -5,6 +5,7 @@ import type { Pool } from "pg";
 import { AccountService, DAILY_TOP_UP, STARTING_BALANCE } from "../accounts/service.js";
 import { AccountError } from "../accounts/types.js";
 import { PlayError, type PlayService } from "./play.js";
+import { arcadeInfo } from "../games/arcade/index.js";
 import { handleV1, type V1Deps } from "./v1.js";
 
 const COOKIE = "fd_session";
@@ -23,6 +24,8 @@ export interface AppDeps {
   /** Real-money API on the Vellum money layer. Authentication is filled in from the session cookie. */
   v1?: Omit<V1Deps, "authenticate">;
 }
+
+const arcadeGames = arcadeInfo();
 
 class HttpError extends Error {
   constructor(public status: number, public code: string, message: string) { super(message); }
@@ -154,6 +157,8 @@ export function createApp(deps: AppDeps): Server {
       if (!Number.isInteger(target) || (dir !== "under" && dir !== "over")) throw new HttpError(400, "bad_request", "target and direction required.");
       return send(res, 200, play.diceQuote(target, dir));
     }
+    if (m === "GET" && path === "/api/arcade/games") return send(res, 200, arcadeGames);
+    if (m === "POST" && path === "/api/arcade/play") { const b = await readJson(req); return send(res, 200, await play.playArcade(id, { game: b.game, stake: b.stake, params: b.params })); }
     if (m === "POST" && path === "/api/crash/start") return send(res, 200, await play.startCrash(id, (await readJson(req)).stake));
     if (m === "GET" && path === "/api/crash/state") return send(res, 200, await play.crashState(id));
     if (m === "POST" && path === "/api/crash/cashout") return send(res, 200, await play.cashOutCrash(id));

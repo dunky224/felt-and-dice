@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { api, ApiError, type Beat, type Me } from './api'
 import { Shell, type Screen } from './components/Shell'
 import { Account } from './screens/Account'
+import { Arcade } from './screens/Arcade'
 import { Auth } from './screens/Auth'
 import { Blackjack } from './screens/Blackjack'
 import { Crash } from './screens/Crash'
@@ -35,6 +36,7 @@ export default function App() {
     <Shell me={me} beat={beat} screen={screen} onNavigate={setScreen} onBeat={setBeat} onReminder={minutes => setMe({ ...me, reminderMinutes: minutes })} onLogOut={logOut}>
       {screen === 'lobby' ? <Lobby me={me} onPlay={setScreen} onClaim={async () => setMe(await api.topUp())} />
         : screen === 'account' ? <Account onDeleted={() => { setMe(null); setScreen('lobby') }} />
+        : screen === 'arcade' ? <Arcade balance={me.balance} setBalance={setBalance} />
         : screen === 'blackjack' ? <Blackjack balance={me.balance} setBalance={setBalance} />
         : screen === 'crash' ? <Crash balance={me.balance} setBalance={setBalance} />
         : <Dice balance={me.balance} setBalance={setBalance} />}
