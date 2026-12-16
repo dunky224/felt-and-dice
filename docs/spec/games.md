@@ -33,3 +33,16 @@ Phases: betting 6 s → running (multiplier ⌊100·e^(0.00006·t)⌋/100) → c
 Every operation locks the open round and advances the state machine to "now" before acting, so a late
 tick can't let a cash-out through after the crash, and several server instances can run the loop.
 One bet per player per round. Manual cash-outs below 1.01× are refused.
+
+## Neon Arcade (play-money chip games)
+
+Fifty instant games for the free-to-play chip engine, in `src/games/arcade/`. All names and art are original.
+Four mechanics: prize wheels (12), three-reel slots (14), pick-a-tile boards (14), target chases (10).
+
+- Every game is a finite table. Multipliers are scaled from a relative shape to the game's RTP target (95–98%) and
+  rounded **down** in basis points, so exact RTP never exceeds the target. `GET /api/arcade/games` publishes each table.
+- Target chases win when `roll < floor(1,000,000 × rtp ÷ target)`, so RTP is at most the target for every target (1.02x–100x).
+- The server draws every outcome and settles on the chip ledger (`game = 'arcade'`, game id in metadata). Tile boards
+  shuffle the whole board server-side, so the pick cannot change the odds.
+- Tests: exact RTP bounds for all 50, simulated vs exact RTP, deterministic replay, and API settlement against Postgres.
+- Motion: glow pulses are 4s or slower, wins animate once, nothing strobes. `prefers-reduced-motion` removes all animation and delays.

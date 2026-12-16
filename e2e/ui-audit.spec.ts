@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 // sidebar navigation, the always-visible age and play-time labels, and axe accessibility rules.
 test.describe.configure({ mode: "serial" });
 
-const SCREENS = ["Lobby", "Blackjack", "Crash", "Dice", "Your account"] as const;
+const SCREENS = ["Lobby", "Blackjack", "Crash", "Dice", "Neon Arcade", "Your account"] as const;
 let page: Page;
 const problems: string[] = [];
 

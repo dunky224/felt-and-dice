@@ -37,7 +37,20 @@ export interface CrashView {
 }
 export interface DiceView { roll: number; rollText: string; win: boolean; multiplierBps: number; stake: number; payout: number; balance: number }
 
+export type ArcadeMechanic = 'wheel' | 'reels' | 'tiles' | 'orbit'
+export interface ArcadeGame {
+  id: string; name: string; blurb: string; mechanic: ArcadeMechanic; rtpBps: number
+  theme: { hue: number; hue2: number; glyph: string }
+  exactRtp: { num: number; den: number }
+  slots?: number[]; cols?: number
+  reels?: { glyph: string; weight: number; tripleBps: number }[]; pairBps?: number
+  orbit?: { minBps: number; maxBps: number; space: number }
+}
+export interface ArcadeView { game: string; outcome: Record<string, unknown>; multiplierBps: number; win: boolean; stake: number; payout: number; balance: number }
+
 export const api = {
+  arcadeGames: () => get<ArcadeGame[]>('/api/arcade/games'),
+  arcadePlay: (game: string, stake: number, params: Record<string, unknown>) => post<ArcadeView>('/api/arcade/play', { game, stake, params }),
   me: () => get<Me>('/api/me'),
   signUp: (b: { email: string; password: string; displayName: string; dateOfBirth: string }) => post<Me>('/api/signup', b),
   logIn: (email: string, password: string) => post<Me>('/api/login', { email, password }),

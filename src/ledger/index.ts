@@ -14,7 +14,7 @@ import type { Pool, PoolClient } from "pg";
 import { assertChipAmount } from "../games/chips.js";
 
 export type TransactionKind = "signup_grant" | "daily_topup" | "stake" | "payout" | "refund";
-export type GameName = "blackjack" | "crash" | "dice";
+export type GameName = "blackjack" | "crash" | "dice" | "arcade";
 
 export class InsufficientChipsError extends Error {
   constructor(public readonly balance: number, public readonly needed: number) {
